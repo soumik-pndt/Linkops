@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkOps - DevOps URL Shortener</title>
+    <style>
+        :root { --primary: #2563eb; --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --border: #334155; --success: #10b981; --danger: #ef4444; }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+        .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+        header { text-align: center; padding: 40px 0; border-bottom: 1px solid var(--border); margin-bottom: 30px; }
+        header h1 { font-size: 2.5rem; background: linear-gradient(135deg, var(--primary), var(--success)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        header p { color: #94a3b8; margin-top: 10px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+        .card h2 { margin-bottom: 20px; font-size: 1.2rem; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        input[type="url"], input[type="text"] { flex: 1; padding: 14px; background: var(--bg); border: 2px solid var(--border); border-radius: 8px; color: white; font-size: 16px; outline: none; transition: 0.2s; }
+        input:focus { border-color: var(--primary); }
+        button { padding: 12px 24px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; background: var(--border); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .result { background: rgba(16, 185, 129, 0.1); border: 1px solid var(--success); padding: 15px; border-radius: 8px; margin-top: 15px; display: none; }
+        .result input { width: 80%; background: var(--bg); border: 1px solid var(--border); color: var(--success); padding: 10px; border-radius: 6px; font-family: monospace; }
+        .error { color: var(--danger); margin-top: 10px; display: none; }
+        .link-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--bg); border-radius: 8px; margin-bottom: 10px; }
+        .link-info h3 { color: var(--primary); font-size: 14px; font-family: monospace; margin-bottom: 5px; }
+        .link-info p { color: #64748b; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 400px; }
+        .stats { color: #94a3b8; font-size: 13px; }
+        .footer { text-align: center; margin-top: 40px; color: #475569; font-size: 14px; }
+        .footer a { color: var(--primary); text-decoration: none; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🔗 LinkOps</h1>
+        <p>Production-Ready DevOps Portfolio Project</p>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h2>✂️ Shorten URL</h2>
+            <form id="urlForm">
+                <div class="input-group">
+                    <input type="url" id="urlInput" placeholder="https://example.com/very-long-url" required>
+                    <button type="submit" class="btn-primary">Shorten</button>
+                </div>
+                <div class="input-group">
+                    <input type="text" id="aliasInput" placeholder="Custom alias (optional)">
+                </div>
+            </form>
+            <div id="result" class="result">
+                <input type="text" id="shortUrl" readonly>
+                <button class="btn-sm" onclick="copyUrl()">Copy</button>
+            </div>
+            <div id="error" class="error"></div>
+        </div>
+
+        <div class="card">
+            <h2>📋 My Links</h2>
+            <div id="linksList"></div>
+        </div>
+
+        <div class="footer">
+            <p>Built with Node.js, MongoDB, Docker, Nginx, Prometheus</p>
+            <p>
+                <a href="/health" target="_blank">Health Check</a> • 
+                <a href="/metrics" target="_blank">Prometheus Metrics</a> • 
+                <a href="http://localhost:9090" target="_blank">Grafana/Prometheus UI</a>
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const API = '';
+        document.getElementById('urlForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const originalUrl = document.getElementById('urlInput').value;
+            const customAlias = document.getElementById('aliasInput').value;
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('result').style.display = 'none';
+
+            try {
+                const res = await fetch(API + '/api/urls', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ originalUrl, customAlias: customAlias || null })
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.message);
+                
+                document.getElementById('shortUrl').value = data.data.shortUrl;
+                document.getElementById('result').style.display = 'flex';
+                document.getElementById('urlInput').value = '';
+                document.getElementById('aliasInput').value = '';
+                loadLinks();
+            } catch (err) {
+                document.getElementById('error').innerText = err.message;
+                document.getElementById('error').style.display = 'block';
+            }
+        });
+
+        async function loadLinks() {
+            const res = await fetch(API + '/api/urls');
+            const data = await res.json();
+            const list = document.getElementById('linksList');
+            
+            if (data.data.length === 0) {
+                list.innerHTML = '<p style="text-align:center;color:#64748b">No links yet. Create one above!</p>';
+                return;
+            }
+
+            list.innerHTML = data.data.map(u => `
+                <div class="link-item">
+                    <div class="link-info">
+                        <h3><a href="/${u.customAlias || u.shortId}" target="_blank">${window.location.origin}/${u.customAlias || u.shortId}</a></h3>
+                        <p title="${u.originalUrl}">${u.originalUrl}</p>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:15px;">
+                        <span class="stats">Clicks: ${u.clicks}</span>
+                        <button class="btn-sm btn-danger" onclick="deleteUrl('${u._id}')">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function deleteUrl(id) {
+            if(!confirm('Delete this URL?')) return;
+            await fetch(API + '/api/urls/' + id, { method: 'DELETE' });
+            loadLinks();
+        }
+
+        function copyUrl() {
+            navigator.clipboard.writeText(document.getElementById('shortUrl').value);
+            alert('Copied to clipboard!');
+        }
+
+        loadLinks();
+    </script>
+</body>
+</html>
